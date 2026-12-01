@@ -1,0 +1,23 @@
+{
+  "ast-index-refresh": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "(cd .. && ast-index update --background --debounce-ms 0 1>&2 && echo {}) || echo {}",
+        "timeout": 10
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "(cd .. && ast-index update --background --debounce-ms 5000 1>&2 && echo {}) || echo {}",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

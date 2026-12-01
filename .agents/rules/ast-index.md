@@ -1,3 +1,8 @@
+---
+trigger: always_on
+description: Use ast-index first for code symbol searches instead of grep, glob, or shell text search.
+---
+
 # ast-index Rules
 
 The project is indexed by `ast-index` (Kotlin, Java, C++). It answers "where is X defined / who
@@ -9,11 +14,14 @@ strings. Use it **first** for any search for a code symbol.
 All of these are grep for the purpose of these rules — none of them is the first step of a symbol
 search:
 
-- the built-in **Grep** and **Glob** tools (the harness prefers them over shell commands, but that
-  preference is about *which grep*, not about skipping ast-index);
-- `grep -r`, `rg`, `git grep` in Bash, and `Get-ChildItem -Recurse | Select-String` in PowerShell;
-- a subagent (Explore, general-purpose, ...) sent to "find where X is used". When you delegate a
-  code search, tell the subagent to use `ast-index` first; it does not read this file.
+- built-in search tools such as **Grep** / **Glob** (Claude Code) and **`grep_search`** /
+  **`find_by_name`** (Antigravity / Gemini CLI) — harness preferences for built-in search over
+  shell commands are about *which grep*, not about skipping `ast-index`;
+- `grep -r`, `rg`, `git grep` in a shell (`Bash`, `run_command`, `run_shell_command`), and
+  `Get-ChildItem -Recurse | Select-String` in PowerShell;
+- a subagent (`Explore`, `general-purpose`, `research`, `self`, ...) sent to "find where X is
+  used". When you delegate a code search, tell the subagent to use `ast-index` first; it may not
+  load this file.
 
 ## Rules
 
@@ -23,14 +31,17 @@ search:
 3. **Grep is right when:** ast-index returned nothing; you need a regex; you are looking for text
    inside string literals or comments; the files are not code (XML, Gradle, Markdown, logs, lint
    reports, build output). That includes Android resources: `ast-index resource-usages` finds no
-   resource files in this project, so look up `@string/...` and `R.string...` with Grep.
+   resource files in this project, so look up `@string/...` and `R.string...` with grep.
 
 ## Enforcement
 
-`.claude/hooks/ast-index-gate.sh` (PreToolUse on Grep, Bash and PowerShell) denies the first
-symbol-like code search of a session and names the ast-index command to use. Repeating the
-identical call goes through — that is the escape hatch for rule 3. Do not work around the gate by
-rewording the search; either use ast-index or repeat the call because rule 3 applies.
+- **Claude Code:** `.claude/hooks/ast-index-gate.sh` (`PreToolUse` on `Grep`, `Bash` and
+  `PowerShell`) denies the first symbol-like code search of a session and names the `ast-index`
+  command to use. Repeating the identical call goes through — that is the escape hatch for rule 3.
+  Do not work around the gate by rewording the search; either use `ast-index` or repeat the call
+  because rule 3 applies.
+- **Antigravity, Gemini CLI, and Codex:** follow these rules directly. Antigravity loads this file
+  automatically as an `always_on` workspace rule.
 
 ## Commands
 
@@ -59,6 +70,7 @@ Arguments are symbol names, except `outline` and `imports`, which take a **path*
 
 ## Index freshness
 
-The ast-index plugin refreshes the index at session start and after every Edit/Write, so results
-match the working tree. After a `git pull`, merge or branch switch made outside Claude Code, run
-`ast-index update`; after a clone, `ast-index rebuild`.
+Claude Code's `ast-index` plugin and Antigravity's `.agents/hooks.json` refresh the index at
+session start and after edits, so results match the working tree. After a `git pull`, merge, or
+branch switch made outside the agent (or when using Gemini CLI / Codex), run `ast-index update`;
+after a fresh clone, run `ast-index rebuild`.

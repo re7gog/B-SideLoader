@@ -3,7 +3,7 @@
 #
 # The ast-index plugin's own Grep hook only *suggests* ast-index, after the fact, and only for a
 # bare identifier typed into the Grep tool. Regex searches, `grep -r`/`rg` in a shell and searches
-# made by subagents all slipped past it, so the rule in .claude/rules/ast-index.md was routinely
+# made by subagents all slipped past it, so the rule in .agents/rules/ast-index.md was routinely
 # ignored. This gate denies the FIRST such search and names the ast-index command to use instead.
 #
 # Deny-once: the identical call, repeated in the same session, goes through. That is the escape
@@ -43,7 +43,7 @@ deny_once() {
 }
 
 COMMANDS="ast-index usages X (who uses it), refs X (definition + imports + usages), class X / symbol X (definition), search X (anything), callers X, implementations X, hierarchy X, outline <path/to/File.kt> (members of a file; takes a path, not a bare file name)"
-ESCAPE="If ast-index came back empty, or this really is a text search (string literal, comment, regex), repeat this exact call and it will run. See .claude/rules/ast-index.md."
+ESCAPE="If ast-index came back empty, or this really is a text search (string literal, comment, regex), repeat this exact call and it will run. See .agents/rules/ast-index.md."
 
 tool="$(json_str tool_name)"
 
@@ -95,7 +95,7 @@ Bash | PowerShell)
     [ "$recursive" = true ] || exit 0
 
     # Aimed at resources, docs, logs, build output or config: not a symbol search.
-    printf '%s' "$cmd" | grep -qE '\.(xml|md|toml|properties|json|ya?ml|gradle|txt|log|keep|pro)\b|(^|[/[:space:]])(res|docs|build|\.github|\.claude)/' && exit 0
+    printf '%s' "$cmd" | grep -qE '\.(xml|md|toml|properties|json|ya?ml|gradle|txt|log|keep|pro)\b|(^|[/[:space:]])(res|docs|build|\.github|\.claude|\.agents|\.gemini)/' && exit 0
 
     deny_once "$tool:$cmd" \
         "ast-index gate: recursive grep over source. For classes, functions, properties or usages use ast-index first: $COMMANDS. $ESCAPE"

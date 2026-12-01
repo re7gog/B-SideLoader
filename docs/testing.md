@@ -10,7 +10,7 @@ Report: `app/build/reports/tests/testDebugUnitTest/index.html`. Run one suite wi
 `--tests "*.SessionApkInstallerTest"`.
 
 There are no instrumented tests. The app is tested by hand on a physical phone, and nothing in
-this project should start an emulator (see `CLAUDE.md`). `src/androidTest` only keeps
+this project should start an emulator (see `AGENTS.md`). `src/androidTest` only keeps
 `HiltTestRunner`, so a device test can be added later without re-plumbing the runner.
 
 ## What is tested where
