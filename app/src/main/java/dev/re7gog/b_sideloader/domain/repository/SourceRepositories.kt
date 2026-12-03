@@ -51,6 +51,9 @@ interface TelegramRepository {
     suspend fun sendPassword(password: String)
     suspend fun logOut()
 
+    /** Discards an unfinished login flow so the next visit starts from phone number entry. */
+    fun resetPendingAuth()
+
     /** The signed-in account, or `null` when signed out. */
     suspend fun getAccount(): TelegramAccount?
 

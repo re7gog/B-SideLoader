@@ -3,13 +3,13 @@ package dev.re7gog.b_sideloader.ui.feature.aisettings
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.re7gog.b_sideloader.R
@@ -66,8 +66,28 @@ class AiSettingsScreenTest {
         assertEquals(AiMode.Off, current().mode)
     }
 
+    @Test
+    fun expandingProviderPickerSelectsProviderAndCollapsesOptions() {
+        setContent()
+        composeRule.onNodeWithText(string(R.string.ai_mode_api_key)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(string(R.string.ai_provider_gemini)).assertDoesNotExist()
+
+        val providerRow = hasText(string(R.string.ai_settings_provider)) and hasClickAction()
+        scrollTo(providerRow)
+        composeRule.onNode(providerRow).performClick()
+        composeRule.waitForIdle()
+
+        scrollTo(hasText(string(R.string.ai_provider_gemini)))
+        composeRule.onNodeWithText(string(R.string.ai_provider_gemini)).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(AiProvider.Gemini, current().provider)
+        composeRule.onNodeWithText(string(R.string.ai_provider_anthropic)).assertDoesNotExist()
+    }
+
     private fun scrollTo(matcher: SemanticsMatcher) {
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
+        composeRule.onNode(matcher).performScrollTo()
     }
 
     private fun current(): AiSettings = runBlocking { settings.current().ai }

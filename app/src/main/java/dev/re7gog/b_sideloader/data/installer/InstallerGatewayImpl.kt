@@ -178,6 +178,9 @@ class InstallerGatewayImpl @Inject constructor(
     private suspend fun FlowCollector<DownloadProgress>.downloadFromTelegram(
         source: DownloadRef.TelegramFile,
     ): DownloadedApk {
+        // Drop any stale or corrupt local copy left in TDLib's cache from a prior failed or
+        // interrupted install so retrying fetches a fresh APK from Telegram.
+        telegramRepository.discardLocalCopy(source.fileId)
         var localPath: String? = null
         telegramRepository.downloadFile(source.fileId).collect { update ->
             when (update) {
@@ -217,7 +220,11 @@ class InstallerGatewayImpl @Inject constructor(
                     lengthBytes = file.length().takeIf { it > 0 } ?: fallbackSize,
                     stream = file.inputStream(),
                 ).use { payload ->
-                    backend.install(payload, interactive) { emit(InstallProgress.Staging(it)) }
+                    backend.install(
+                        payload = payload,
+                        interactive = interactive,
+                        onCommitting = { emit(InstallProgress.Committing) },
+                    ) { emit(InstallProgress.Staging(it)) }
                 }
             }
             emit(InstallProgress.Finished(outcome))

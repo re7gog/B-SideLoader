@@ -3,16 +3,15 @@ package dev.re7gog.b_sideloader.ui.feature.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,80 +112,71 @@ private fun BackgroundChecklist(
     onUsePersistentService: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SummaryCard(health) }
+        SummaryCard(health)
 
-        item { SectionLabel(stringResource(R.string.background_checklist)) }
+        SectionLabel(stringResource(R.string.background_checklist))
 
-        item {
-            CheckRow(
-                title = stringResource(R.string.background_battery_title),
-                description = stringResource(R.string.background_battery_description),
-                state = if (health.ignoresBatteryOptimizations) CheckState.Ok else CheckState.Action,
-                actionLabel = stringResource(R.string.background_battery_action),
-                onAction = onBatteryClick,
-            )
-        }
+        CheckRow(
+            title = stringResource(R.string.background_battery_title),
+            description = stringResource(R.string.background_battery_description),
+            state = if (health.ignoresBatteryOptimizations) CheckState.Ok else CheckState.Action,
+            actionLabel = stringResource(R.string.background_battery_action),
+            onAction = onBatteryClick,
+        )
 
-        item {
-            CheckRow(
-                title = stringResource(R.string.background_notifications_title),
-                description = stringResource(R.string.background_notifications_description),
-                state = if (health.notificationsEnabled) CheckState.Ok else CheckState.Action,
-                actionLabel = stringResource(R.string.background_notifications_action),
-                onAction = onNotificationsClick,
-            )
-        }
+        CheckRow(
+            title = stringResource(R.string.background_notifications_title),
+            description = stringResource(R.string.background_notifications_description),
+            state = if (health.notificationsEnabled) CheckState.Ok else CheckState.Action,
+            actionLabel = stringResource(R.string.background_notifications_action),
+            onAction = onNotificationsClick,
+        )
 
         if (health.isBackgroundRestricted) {
-            item {
-                CheckRow(
-                    title = stringResource(R.string.background_restricted_title),
-                    description = stringResource(R.string.background_restricted_description),
-                    state = CheckState.Action,
-                    actionLabel = stringResource(R.string.background_open_app_settings),
-                    onAction = onAppSettingsClick,
-                )
-            }
+            CheckRow(
+                title = stringResource(R.string.background_restricted_title),
+                description = stringResource(R.string.background_restricted_description),
+                state = CheckState.Action,
+                actionLabel = stringResource(R.string.background_open_app_settings),
+                onAction = onAppSettingsClick,
+            )
         }
 
         if (health.vendor.restrictsBackgroundAggressively) {
-            item {
-                CheckRow(
-                    title = stringResource(R.string.background_autostart_title),
-                    description = stringResource(
-                        R.string.background_autostart_description,
-                        health.vendor.displayName(),
-                    ),
-                    // No ROM exposes its autostart state, so this can only ever be "unknown".
-                    state = CheckState.Unknown,
-                    actionLabel = stringResource(
-                        if (health.autoStartSettingsAvailable) R.string.background_autostart_action
-                        else R.string.background_open_app_settings
-                    ),
-                    onAction = onAutoStartClick,
-                )
-            }
-            items(health.vendor.instructions()) { step ->
+            CheckRow(
+                title = stringResource(R.string.background_autostart_title),
+                description = stringResource(
+                    R.string.background_autostart_description,
+                    health.vendor.displayName(),
+                ),
+                // No ROM exposes its autostart state, so this can only ever be "unknown".
+                state = CheckState.Unknown,
+                actionLabel = stringResource(
+                    if (health.autoStartSettingsAvailable) R.string.background_autostart_action
+                    else R.string.background_open_app_settings
+                ),
+                onAction = onAutoStartClick,
+            )
+            health.vendor.instructions().forEach { step ->
                 InstructionLine(stringResource(step))
             }
         }
 
         if (BackgroundIssue.PeriodicUnreliableOnThisRom in health.issues) {
-            item { SectionLabel(stringResource(R.string.background_recommended)) }
-            item {
-                CheckRow(
-                    title = stringResource(R.string.background_persistent_title),
-                    description = stringResource(R.string.background_persistent_description),
-                    state = CheckState.Action,
-                    actionLabel = stringResource(R.string.background_persistent_action),
-                    onAction = onUsePersistentService,
-                )
-            }
+            SectionLabel(stringResource(R.string.background_recommended))
+            CheckRow(
+                title = stringResource(R.string.background_persistent_title),
+                description = stringResource(R.string.background_persistent_description),
+                state = CheckState.Action,
+                actionLabel = stringResource(R.string.background_persistent_action),
+                onAction = onUsePersistentService,
+            )
         }
     }
 }

@@ -287,8 +287,10 @@ class InstallAppUseCase @Inject constructor(
 
     private suspend fun releaseTelegramCopy(download: DownloadRef) {
         if (download !is DownloadRef.TelegramFile) return
-        suspendRunCatching { telegramRepository.discardLocalCopy(download.fileId) }
-            .onFailure { logger.w(TAG, it) { "Could not drop Telegram copy of file ${download.fileId}" } }
+        withContext(NonCancellable) {
+            suspendRunCatching { telegramRepository.discardLocalCopy(download.fileId) }
+                .onFailure { logger.w(TAG, it) { "Could not drop Telegram copy of file ${download.fileId}" } }
+        }
     }
 
     /** How a decline travels from the question to the download it cancels. */

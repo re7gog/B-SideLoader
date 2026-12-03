@@ -406,7 +406,11 @@ private fun GithubResultsList(
     onRepoClick: (GithubRepoSummary) -> Unit,
 ) {
     PagedResultsList(query = query, paging = paging, onLoadMore = onLoadMore) {
-        items(repos, key = { it.slug }) { repo ->
+        items(
+            items = repos,
+            key = { it.slug },
+            contentType = { "github_repo" },
+        ) { repo ->
             SearchResultRow(
                 title = repo.name,
                 subtitle = stringResource(
@@ -442,7 +446,11 @@ private fun TelegramResultsList(
     onChatClick: (TelegramChatSummary) -> Unit,
 ) {
     PagedResultsList(query = query, paging = paging, onLoadMore = onLoadMore) {
-        items(chats, key = { it.id }) { chat ->
+        items(
+            items = chats,
+            key = { it.id },
+            contentType = { "telegram_chat" },
+        ) { chat ->
             SearchResultRow(
                 title = chat.title,
                 subtitle = stringResource(R.string.channel),
@@ -561,7 +569,11 @@ private fun TopicResultsList(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
-        items(topics, key = { it.id }) { topic ->
+        items(
+            items = topics,
+            key = { it.id },
+            contentType = { "telegram_topic" },
+        ) { topic ->
             // Telegram gives each topic an accent colour as 0xRRGGBB; opaque it for the avatar.
             val container = if (topic.hasIconColor) {
                 Color(OPAQUE_ALPHA or (topic.iconColor and RGB_MASK))

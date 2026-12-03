@@ -190,6 +190,21 @@ class AppDetailsScreenTest {
     }
 
     @Test
+    fun stagingIntoThePackageInstallerShowsStagingProgressNotDownloading() {
+        setContent(state(saved, target = candidate, install = InstallProgress.Staging(0.65f)))
+
+        composeRule.onNodeWithText(string(R.string.staging_percent, 65)).assertIsDisplayed()
+        assertFalse(exists(hasText(string(R.string.downloading_percent, 65))))
+    }
+
+    @Test
+    fun committingShowsFinishingInstallText() {
+        setContent(state(saved, target = candidate, install = InstallProgress.Committing))
+
+        composeRule.onNodeWithText(string(R.string.finishing_install)).assertIsDisplayed()
+    }
+
+    @Test
     fun removingAsksForConfirmationFirst() {
         var deleted = 0
         setContent(state(saved), onDelete = { deleted++ })

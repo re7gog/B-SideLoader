@@ -4,12 +4,11 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.re7gog.b_sideloader.R
@@ -21,6 +20,7 @@ import dev.re7gog.b_sideloader.domain.model.InstallerMode
 import dev.re7gog.b_sideloader.domain.model.PrivilegedAccess
 import dev.re7gog.b_sideloader.domain.model.PrivilegedIdentity
 import dev.re7gog.b_sideloader.domain.model.TelegramAuthState
+import dev.re7gog.b_sideloader.domain.model.ThemeMode
 import dev.re7gog.b_sideloader.domain.usecase.SyncBackgroundWorkUseCase
 import dev.re7gog.b_sideloader.testing.FakeBackgroundWorkScheduler
 import dev.re7gog.b_sideloader.testing.FakeInstallerGateway
@@ -165,8 +165,27 @@ class SettingsScreenTest {
         assertEquals("ghp_abc", secrets.githubToken)
     }
 
+    @Test
+    fun expandingThemePickerSelectsThemeAndCollapsesOptions() {
+        setContent()
+        assertFalse(exists(hasText(string(R.string.theme_dark))))
+
+        scrollTo(hasText(string(R.string.settings_theme)))
+        composeRule.onNodeWithText(string(R.string.settings_theme)).performClick()
+        composeRule.waitForIdle()
+
+        scrollTo(hasText(string(R.string.theme_dark)))
+        composeRule.onNodeWithText(string(R.string.theme_dark)).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(ThemeMode.Dark, current().themeMode)
+        assertFalse(exists(hasText(string(R.string.theme_light))))
+    }
+
     private fun chooseInstaller(@StringRes label: Int) {
         composeRule.onNodeWithText(string(R.string.settings_installation_method)).performClick()
+        composeRule.waitForIdle()
+        scrollTo(hasText(string(label)))
         composeRule.onNodeWithText(string(label)).performClick()
         composeRule.waitForIdle()
     }
@@ -196,7 +215,7 @@ class SettingsScreenTest {
     }
 
     private fun scrollTo(matcher: SemanticsMatcher) {
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
+        composeRule.onNode(matcher).performScrollTo()
     }
 
     private fun exists(matcher: SemanticsMatcher): Boolean =

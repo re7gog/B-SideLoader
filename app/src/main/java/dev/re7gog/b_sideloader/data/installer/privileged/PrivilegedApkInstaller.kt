@@ -163,6 +163,7 @@ class PrivilegedApkInstaller(
     override suspend fun install(
         payload: ApkPayload,
         interactive: Boolean,
+        onCommitting: suspend () -> Unit,
         onProgress: suspend (Float) -> Unit,
     ): InstallOutcome {
         var session: PackageInstaller.Session? = null
@@ -172,6 +173,7 @@ class PrivilegedApkInstaller(
                 payload.copyInto(output, onProgress)
                 session.fsync(output)
             }
+            onCommitting()
             val result = awaitIntent { sender ->
                 @SuppressLint("RequestInstallPackagesPolicy")
                 session.commit(sender)

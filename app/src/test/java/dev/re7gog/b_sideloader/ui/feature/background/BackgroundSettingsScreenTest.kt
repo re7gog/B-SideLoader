@@ -8,12 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.re7gog.b_sideloader.R
@@ -77,7 +76,7 @@ class BackgroundSettingsScreenTest {
         exemptFromBatteryOptimizations()
         setContent(manufacturer = "xiaomi")
 
-        scrollTo(hasText(string(R.string.background_autostart_title)))
+        scrollTo(hasText(string(R.string.background_open_app_settings)))
         composeRule.onNodeWithText(string(R.string.background_open_app_settings)).performClick()
 
         val opened = checkNotNull(shadowOf(application).nextStartedActivity)
@@ -127,7 +126,7 @@ class BackgroundSettingsScreenTest {
     }
 
     private fun scrollTo(matcher: SemanticsMatcher) {
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
+        composeRule.onNode(matcher).performScrollTo()
     }
 
     private fun exists(matcher: SemanticsMatcher): Boolean =

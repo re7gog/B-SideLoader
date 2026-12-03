@@ -14,6 +14,7 @@ import dev.re7gog.b_sideloader.domain.model.TelegramChatSummary
 import dev.re7gog.b_sideloader.domain.model.TelegramTopicSummary
 import dev.re7gog.b_sideloader.domain.repository.TelegramDownload
 import dev.re7gog.b_sideloader.domain.repository.TelegramRepository
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.TdApi
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -68,6 +70,8 @@ class TelegramRepositoryImpl @Inject constructor(
         client.sendAuthRequest(TdApi.CheckAuthenticationPassword(password))
 
     override suspend fun logOut() = client.sendAuthRequest(TdApi.LogOut())
+
+    override fun resetPendingAuth() = client.resetPendingAuth()
 
     override suspend fun getAccount(): TelegramAccount? = withContext(dispatchers.io) {
         val user = client.requestOrNull<TdApi.User>(TdApi.GetMe()) ?: return@withContext null
@@ -162,7 +166,10 @@ class TelegramRepositoryImpl @Inject constructor(
      */
     override fun downloadFile(fileId: Int): Flow<TelegramDownload> = flow {
         val existing = client.requestOrNull<TdApi.File>(TdApi.GetFile(fileId))
-        if (existing?.local?.isDownloadingCompleted == true) {
+        if (existing?.local?.isDownloadingCompleted == true &&
+            existing.local.path.isNotEmpty() &&
+            File(existing.local.path).exists()
+        ) {
             emit(TelegramDownload.Progress(1f))
             emit(TelegramDownload.Completed(existing.local.path))
             return@flow
@@ -202,8 +209,10 @@ class TelegramRepositoryImpl @Inject constructor(
     }.onCompletion { cause ->
         // Also runs on cancellation, which is what actually stops TDLib.
         if (cause != null) {
-            suspendRunCatching { client.request(TdApi.CancelDownloadFile(fileId, false)) }
-                .onFailure { logger.w(TAG) { "Could not cancel download of file $fileId" } }
+            withContext(NonCancellable) {
+                suspendRunCatching { client.request(TdApi.CancelDownloadFile(fileId, false)) }
+                    .onFailure { logger.w(TAG) { "Could not cancel download of file $fileId" } }
+            }
         }
     }.flowOn(dispatchers.io)
 
@@ -217,7 +226,8 @@ class TelegramRepositoryImpl @Inject constructor(
     }
 
     override suspend fun discardLocalCopy(fileId: Int) {
-        withContext(dispatchers.io) {
+        withContext(NonCancellable + dispatchers.io) {
+            suspendRunCatching { client.request(TdApi.CancelDownloadFile(fileId, false)) }
             suspendRunCatching { client.request(TdApi.DeleteFile(fileId)) }
                 .onFailure { logger.w(TAG) { "Could not delete local copy of file $fileId" } }
         }

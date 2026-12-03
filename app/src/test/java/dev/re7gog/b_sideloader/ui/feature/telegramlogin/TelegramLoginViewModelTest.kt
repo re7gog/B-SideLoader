@@ -1,8 +1,12 @@
 package dev.re7gog.b_sideloader.ui.feature.telegramlogin
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import dev.re7gog.b_sideloader.domain.model.TelegramAuthState
 import dev.re7gog.b_sideloader.testing.FakeTelegramRepository
 import dev.re7gog.b_sideloader.testing.MainDispatcherRule
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -55,5 +59,46 @@ class TelegramLoginViewModelTest {
         assertEquals(AuthStep.Password, vm.uiState.value.step)
         vm.resendCode()
         assertEquals(0, repository.resendRequests)
+    }
+
+    @Test
+    fun `clearing viewModel resets pending login but leaves ready session intact`() = runTest {
+        val pendingRepo = FakeTelegramRepository().apply {
+            setAuthState(TelegramAuthState.WaitingForCode())
+        }
+        val pendingStore = ViewModelStore()
+        ViewModelProvider(
+            pendingStore,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    TelegramLoginViewModel(pendingRepo) as T
+            },
+        )[TelegramLoginViewModel::class.java]
+        runCurrent()
+
+        pendingStore.clear()
+
+        assertEquals(1, pendingRepo.resetPendingAuthCalls)
+        assertEquals(TelegramAuthState.WaitingForPhoneNumber, pendingRepo.authState.first())
+
+        val readyRepo = FakeTelegramRepository().apply {
+            setAuthState(TelegramAuthState.Ready)
+        }
+        val readyStore = ViewModelStore()
+        ViewModelProvider(
+            readyStore,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    TelegramLoginViewModel(readyRepo) as T
+            },
+        )[TelegramLoginViewModel::class.java]
+        runCurrent()
+
+        readyStore.clear()
+
+        assertEquals(1, readyRepo.resetPendingAuthCalls)
+        assertEquals(TelegramAuthState.Ready, readyRepo.authState.first())
     }
 }
