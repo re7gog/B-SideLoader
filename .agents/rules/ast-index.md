@@ -43,6 +43,13 @@ search:
 - **Antigravity, Gemini CLI, and Codex:** follow these rules directly. Antigravity loads this file
   automatically as an `always_on` workspace rule.
 
+## Windows sandbox
+
+On Windows, always run `ast-index` with `BypassSandbox: true` (outside the AppContainer sandbox).
+AppContainer redirects `LocalAppData` to an ephemeral per-command directory and blocks
+`CreateHardLinkW` with `Access is denied. (os error 5)` when `ast-index` initializes its cache
+owner manifest.
+
 ## Commands
 
 Arguments are symbol names, except `outline` and `imports`, which take a **path** (a bare
