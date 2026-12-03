@@ -123,6 +123,10 @@ class TelegramLoginViewModel @Inject constructor(
         manualStep.value = AuthStep.PhoneNumber
     }
 
+    override fun onCleared() {
+        telegramRepository.resetPendingAuth()
+    }
+
     private inline fun submit(crossinline action: suspend () -> Unit) {
         errorMessage.value = null
         isSubmitting.value = true

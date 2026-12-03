@@ -8,6 +8,7 @@ import dev.re7gog.b_sideloader.core.coroutines.suspendRunCatching
 import dev.re7gog.b_sideloader.core.log.Logger
 import dev.re7gog.b_sideloader.domain.model.ThemeMode
 import dev.re7gog.b_sideloader.domain.repository.SettingsRepository
+import dev.re7gog.b_sideloader.domain.repository.TelegramRepository
 import dev.re7gog.b_sideloader.domain.usecase.InstallWaitingUpdatesUseCase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,7 @@ data class ThemeState(
 class MainViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     private val installWaitingUpdates: InstallWaitingUpdatesUseCase,
+    private val telegramRepository: TelegramRepository,
     private val logger: Logger,
 ) : ViewModel() {
 
@@ -57,6 +59,10 @@ class MainViewModel @Inject constructor(
                 .onSuccess { logger.i(TAG) { "Started $it of ${appIds.size} waiting updates" } }
                 .onFailure { logger.w(TAG, it) { "Could not install the waiting updates" } }
         }
+    }
+
+    override fun onCleared() {
+        telegramRepository.resetPendingAuth()
     }
 
     private companion object {

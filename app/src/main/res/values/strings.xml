@@ -59,6 +59,7 @@
     <string name="version_label">Version: %1$s</string>
     <string name="stars_count">%1$d ⭐</string>
     <string name="downloading_percent">Downloading %1$d%%</string>
+    <string name="staging_percent">Sending to installer %1$d%%</string>
     <string name="autoupdate">Autoupdate</string>
     <string name="autoupdate_description">Keep this app up to date automatically</string>
     <string name="remove_app_title">Remove app</string>

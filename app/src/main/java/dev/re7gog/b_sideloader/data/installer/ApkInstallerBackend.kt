@@ -25,6 +25,7 @@ interface ApkInstallerBackend {
     suspend fun install(
         payload: ApkPayload,
         interactive: Boolean,
+        onCommitting: suspend () -> Unit = {},
         onProgress: suspend (Float) -> Unit,
     ): InstallOutcome
 

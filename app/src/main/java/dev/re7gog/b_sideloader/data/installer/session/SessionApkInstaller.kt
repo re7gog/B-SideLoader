@@ -74,16 +74,18 @@ class SessionApkInstaller @Inject constructor(
     override suspend fun install(
         payload: ApkPayload,
         interactive: Boolean,
+        onCommitting: suspend () -> Unit,
         onProgress: suspend (Float) -> Unit,
-    ): InstallOutcome = installInto(createSession(), payload, interactive, onProgress)
+    ): InstallOutcome = installInto(createSession(), payload, interactive, onCommitting, onProgress)
 
     /** This installer, writing into the existing session [sessionId] instead of a new one. */
     fun into(sessionId: Int): ApkInstallerBackend = object : ApkInstallerBackend {
         override suspend fun install(
             payload: ApkPayload,
             interactive: Boolean,
+            onCommitting: suspend () -> Unit,
             onProgress: suspend (Float) -> Unit,
-        ) = installInto(sessionId, payload, interactive, onProgress)
+        ) = installInto(sessionId, payload, interactive, onCommitting, onProgress)
 
         override suspend fun uninstall(packageName: String) =
             this@SessionApkInstaller.uninstall(packageName)
@@ -104,6 +106,7 @@ class SessionApkInstaller @Inject constructor(
         sessionId: Int,
         payload: ApkPayload,
         interactive: Boolean,
+        onCommitting: suspend () -> Unit = {},
         onProgress: suspend (Float) -> Unit,
     ): InstallOutcome {
         val requestId = bus.newRequestId()
@@ -113,6 +116,7 @@ class SessionApkInstaller @Inject constructor(
                     payload.copyInto(output, onProgress)
                     session.fsync(output)
                 }
+                onCommitting()
                 val verdict = awaitVerdict(requestId, interactive) {
                     session.commit(commitIntent(requestId).intentSender)
                 }

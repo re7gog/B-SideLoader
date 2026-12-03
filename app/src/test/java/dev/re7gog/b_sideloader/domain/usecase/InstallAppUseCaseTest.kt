@@ -21,6 +21,7 @@ import dev.re7gog.b_sideloader.testing.githubApp
 import dev.re7gog.b_sideloader.testing.reconcileSelfUpdate
 import dev.re7gog.b_sideloader.testing.selfApp
 import dev.re7gog.b_sideloader.testing.telegramApp
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -264,5 +265,31 @@ class InstallAppUseCaseTest {
         useCase(apps).invoke(telegramApp(id = TrackedApp.NEW_APP_ID), candidate).toList()
 
         assertEquals(listOf(11), telegram.discardedFileIds)
+    }
+
+    @Test
+    fun `telegram local copy is discarded when install fails`() = runTest {
+        installer.outcome = InstallOutcome.Failure(AppError.Install(InstallFailure.BadPayload))
+        val candidate = httpCandidate.copy(
+            download = DownloadRef.TelegramFile(fileId = 22, sizeBytes = 100L),
+        )
+        val apps = FakeAppsRepository()
+
+        val events = useCase(apps).invoke(telegramApp(id = TrackedApp.NEW_APP_ID), candidate).toList()
+
+        assertTrue(events.last() is AppInstallEvent.Failed)
+        assertEquals(listOf(22), telegram.discardedFileIds)
+    }
+
+    @Test
+    fun `telegram local copy is discarded when install is cancelled`() = runTest {
+        val candidate = httpCandidate.copy(
+            download = DownloadRef.TelegramFile(fileId = 33, sizeBytes = 100L),
+        )
+        val apps = FakeAppsRepository()
+
+        useCase(apps).invoke(telegramApp(id = TrackedApp.NEW_APP_ID), candidate).take(2).toList()
+
+        assertEquals(listOf(33), telegram.discardedFileIds)
     }
 }

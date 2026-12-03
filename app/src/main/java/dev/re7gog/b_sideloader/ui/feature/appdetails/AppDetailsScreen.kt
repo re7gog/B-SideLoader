@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.re7gog.b_sideloader.R
 import dev.re7gog.b_sideloader.domain.model.AppSource
+import dev.re7gog.b_sideloader.domain.model.InstallProgress
 import dev.re7gog.b_sideloader.ui.common.component.ConfirmDialog
 import dev.re7gog.b_sideloader.ui.common.component.FilterField
 import dev.re7gog.b_sideloader.ui.common.component.SectionDefaults
@@ -208,7 +209,7 @@ fun AppDetailsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
+            item(contentType = "header") {
                 DetailsHeader(
                     name = app.name,
                     headline = uiState.headline,
@@ -221,7 +222,7 @@ fun AppDetailsScreen(
             }
 
             (uiState.headline as? HeadlineUi.GitHub)?.let { github ->
-                item {
+                item(contentType = "description") {
                     Text(
                         text = github.description ?: stringResource(R.string.no_description),
                         style = MaterialTheme.typography.bodyMedium,
@@ -229,16 +230,17 @@ fun AppDetailsScreen(
                 }
             }
 
-            item {
+            item(contentType = "primary_action") {
                 PrimaryActionArea(
                     label = stringResource(uiState.primaryAction.labelRes),
                     onClick = onPrimaryAction,
                     enabled = uiState.isPrimaryEnabled,
                     inProgress = uiState.isInstalling,
                     fraction = uiState.install?.fraction,
+                    progressLabel = uiState.install?.let { installProgressLabel(it) },
                 )
             }
-            item {
+            item(contentType = "secondary_actions") {
                 SecondaryActions(
                     showUninstall = uiState.isInstalled,
                     showRemove = uiState.isSaved,
@@ -247,7 +249,7 @@ fun AppDetailsScreen(
                 )
             }
 
-            item {
+            item(contentType = "switch") {
                 SwitchCard(
                     title = stringResource(R.string.autoupdate),
                     subtitle = stringResource(R.string.autoupdate_description),
@@ -256,7 +258,7 @@ fun AppDetailsScreen(
                 )
             }
 
-            item {
+            item(contentType = "filters_header") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
@@ -273,7 +275,7 @@ fun AppDetailsScreen(
                     }
                 }
             }
-            item {
+            item(contentType = "switch") {
                 SwitchCard(
                     title = stringResource(R.string.advanced_filters),
                     subtitle = stringResource(R.string.advanced_filters_description),
@@ -285,8 +287,8 @@ fun AppDetailsScreen(
             val advanced = app.filterMode.isAdvanced
             when (val source = app.source) {
                 is AppSource.GitHub -> {
-                    item { SectionLabel(stringResource(R.string.release_filters)) }
-                    item {
+                    item(contentType = "section_label") { SectionLabel(stringResource(R.string.release_filters)) }
+                    item(contentType = "switch") {
                         SwitchCard(
                             title = stringResource(R.string.prereleases),
                             subtitle = stringResource(R.string.prereleases_description),
@@ -294,7 +296,7 @@ fun AppDetailsScreen(
                             onCheckedChange = onPrereleasesChange,
                         )
                     }
-                    item {
+                    item(contentType = "filter_field") {
                         FilterField(
                             value = source.releaseFilter.include,
                             onValueChange = onReleaseIncludeChange,
@@ -304,7 +306,7 @@ fun AppDetailsScreen(
                             ),
                         )
                     }
-                    item {
+                    item(contentType = "filter_field") {
                         FilterField(
                             value = source.releaseFilter.exclude,
                             onValueChange = onReleaseExcludeChange,
@@ -317,8 +319,8 @@ fun AppDetailsScreen(
                 }
 
                 is AppSource.Telegram -> {
-                    item { SectionLabel(stringResource(R.string.message_filters)) }
-                    item {
+                    item(contentType = "section_label") { SectionLabel(stringResource(R.string.message_filters)) }
+                    item(contentType = "filter_field") {
                         FilterField(
                             value = source.messageFilter.include,
                             onValueChange = onMessageIncludeChange,
@@ -328,7 +330,7 @@ fun AppDetailsScreen(
                             ),
                         )
                     }
-                    item {
+                    item(contentType = "filter_field") {
                         FilterField(
                             value = source.messageFilter.exclude,
                             onValueChange = onMessageExcludeChange,
@@ -341,8 +343,8 @@ fun AppDetailsScreen(
                 }
             }
 
-            item { SectionLabel(stringResource(R.string.apk_filters)) }
-            item {
+            item(contentType = "section_label") { SectionLabel(stringResource(R.string.apk_filters)) }
+            item(contentType = "filter_field") {
                 FilterField(
                     value = app.assetFilter.include,
                     onValueChange = onAssetIncludeChange,
@@ -351,7 +353,7 @@ fun AppDetailsScreen(
                     ),
                 )
             }
-            item {
+            item(contentType = "filter_field") {
                 FilterField(
                     value = app.assetFilter.exclude,
                     onValueChange = onAssetExcludeChange,
@@ -361,9 +363,9 @@ fun AppDetailsScreen(
                 )
             }
 
-            item { SectionLabel(stringResource(R.string.available_apks)) }
+            item(contentType = "section_label") { SectionLabel(stringResource(R.string.available_apks)) }
             if (uiState.apkGroups.isEmpty()) {
-                item {
+                item(contentType = "apk_empty") {
                     Text(
                         text = stringResource(
                             if (uiState.isResolving) R.string.checking_for_updates
@@ -374,7 +376,11 @@ fun AppDetailsScreen(
                     )
                 }
             }
-            items(uiState.apkGroups, key = { it.key }) { group -> ApkGroupCard(group) }
+            items(
+                items = uiState.apkGroups,
+                key = { it.key },
+                contentType = { "apk_group" },
+            ) { group -> ApkGroupCard(group) }
         }
     }
 
@@ -746,6 +752,23 @@ private fun ApkFileRow(file: ApkFileUi) {
     }
 }
 
+@Composable
+private fun installProgressLabel(progress: InstallProgress): String = when (progress) {
+    InstallProgress.Queued,
+    InstallProgress.Preparing,
+    -> stringResource(R.string.working)
+
+    is InstallProgress.Downloading ->
+        stringResource(R.string.downloading_percent, (progress.fraction * PERCENT).toInt())
+
+    is InstallProgress.Staging ->
+        stringResource(R.string.staging_percent, (progress.fraction * PERCENT).toInt())
+
+    InstallProgress.Committing,
+    is InstallProgress.Finished,
+    -> stringResource(R.string.finishing_install)
+}
+
 private val PrimaryAction.labelRes: Int
     get() = when (this) {
         PrimaryAction.SaveAndInstall -> R.string.save_and_install
@@ -755,6 +778,8 @@ private val PrimaryAction.labelRes: Int
         PrimaryAction.Open -> R.string.open
         PrimaryAction.AddAgain -> R.string.add_again
     }
+
+private const val PERCENT = 100
 
 private const val BYTES_PER_MB = 1024L * 1024L
 

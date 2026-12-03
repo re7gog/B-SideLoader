@@ -2,19 +2,16 @@ package dev.re7gog.b_sideloader.ui.feature.filtersuggestion
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -121,75 +118,68 @@ fun FilterSuggestionContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+    Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
     ) {
-        item {
-            Text(
-                text = stringResource(R.string.suggest_filters_title),
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        }
+        Text(
+            text = stringResource(R.string.suggest_filters_title),
+            style = MaterialTheme.typography.headlineSmall,
+        )
         when (uiState.phase) {
-            SuggestionPhase.Loading -> item { Progress(stringResource(R.string.suggest_loading)) }
+            SuggestionPhase.Loading -> Progress(stringResource(R.string.suggest_loading))
 
-            SuggestionPhase.LoadFailed -> item {
-                Message(
-                    text = uiState.error?.asString().orEmpty(),
-                    primaryLabel = stringResource(R.string.suggest_retry_load),
-                    onPrimary = onRetryLoad,
-                    secondaryLabel = stringResource(R.string.cancel),
-                    onSecondary = onDismiss,
-                )
-            }
+            SuggestionPhase.LoadFailed -> Message(
+                text = uiState.error?.asString().orEmpty(),
+                primaryLabel = stringResource(R.string.suggest_retry_load),
+                onPrimary = onRetryLoad,
+                secondaryLabel = stringResource(R.string.cancel),
+                onSecondary = onDismiss,
+            )
 
-            SuggestionPhase.Input -> inputItems(uiState, onExampleSelect, onRequestChange, onSuggest, onDismiss)
+            SuggestionPhase.Input -> InputContent(uiState, onExampleSelect, onRequestChange, onSuggest, onDismiss)
 
-            SuggestionPhase.Working -> item {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Progress(uiState.progress?.asString() ?: stringResource(R.string.suggest_working))
-                    OutlinedButton(onClick = onBackToInput) { Text(stringResource(R.string.cancel)) }
-                }
+            SuggestionPhase.Working -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Progress(uiState.progress?.asString() ?: stringResource(R.string.suggest_working))
+                OutlinedButton(onClick = onBackToInput) { Text(stringResource(R.string.cancel)) }
             }
 
             SuggestionPhase.Result -> uiState.suggestion?.let { suggestion ->
-                resultItems(uiState, suggestion, onFeedbackChange, onRetry, onBackToInput, onApply)
+                ResultContent(uiState, suggestion, onFeedbackChange, onRetry, onBackToInput, onApply)
             }
 
             SuggestionPhase.Failed -> {
-                item {
-                    Text(
-                        text = uiState.error?.asString().orEmpty(),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                items(uiState.problems) { problem ->
+                Text(
+                    text = uiState.error?.asString().orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                uiState.problems.forEach { problem ->
                     Text(
                         text = "• " + problem.asString(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onBackToInput) { Text(stringResource(R.string.suggest_edit_request)) }
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onBackToInput) { Text(stringResource(R.string.suggest_edit_request)) }
                 }
             }
         }
     }
 }
 
-private fun LazyListScope.inputItems(
+@Composable
+private fun InputContent(
     uiState: FilterSuggestionUiState,
     onExampleSelect: (Int) -> Unit,
     onRequestChange: (String) -> Unit,
     onSuggest: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    item {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = stringResource(
                 if (uiState.isAiAvailable) R.string.suggest_intro else R.string.suggest_intro_example_only,
@@ -197,8 +187,6 @@ private fun LazyListScope.inputItems(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-    item {
         SectionLabel(
             if (uiState.isTelegram) {
                 stringResource(R.string.suggest_example_message)
@@ -209,24 +197,20 @@ private fun LazyListScope.inputItems(
                 )
             },
         )
-    }
-    if (uiState.exampleFiles.isEmpty()) {
-        item {
+        if (uiState.exampleFiles.isEmpty()) {
             Text(
                 text = stringResource(R.string.no_matching_apks),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-    itemsIndexed(uiState.exampleFiles) { index, file ->
-        ExampleRow(
-            file = file,
-            selected = uiState.selectedExample == index,
-            onSelect = { onExampleSelect(index) },
-        )
-    }
-    item {
+        uiState.exampleFiles.forEachIndexed { index, file ->
+            ExampleRow(
+                file = file,
+                selected = uiState.selectedExample == index,
+                onSelect = { onExampleSelect(index) },
+            )
+        }
         OutlinedTextField(
             value = uiState.request,
             onValueChange = onRequestChange,
@@ -239,8 +223,6 @@ private fun LazyListScope.inputItems(
                 .fillMaxWidth()
                 .padding(top = 8.dp),
         )
-    }
-    item {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             modifier = Modifier.fillMaxWidth(),
@@ -259,7 +241,8 @@ private fun LazyListScope.inputItems(
     }
 }
 
-private fun LazyListScope.resultItems(
+@Composable
+private fun ResultContent(
     uiState: FilterSuggestionUiState,
     suggestion: SuggestionUi,
     onFeedbackChange: (String) -> Unit,
@@ -267,34 +250,30 @@ private fun LazyListScope.resultItems(
     onBackToInput: () -> Unit,
     onApply: () -> Unit,
 ) {
-    item {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = origin(suggestion.backend),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
         )
-    }
-    suggestion.explanation?.let { explanation ->
-        item { Text(explanation, style = MaterialTheme.typography.bodyLarge) }
-    }
+        suggestion.explanation?.let { explanation ->
+            Text(explanation, style = MaterialTheme.typography.bodyLarge)
+        }
 
-    item { SectionLabel(stringResource(R.string.suggest_changes)) }
-    if (suggestion.changes.isEmpty()) {
-        item {
+        SectionLabel(stringResource(R.string.suggest_changes))
+        if (suggestion.changes.isEmpty()) {
             Text(
                 text = stringResource(R.string.suggest_no_changes),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-    items(suggestion.changes) { change -> ChangeRow(change) }
+        suggestion.changes.forEach { change -> ChangeRow(change) }
 
-    item { SectionLabel(stringResource(if (uiState.isTelegram) R.string.suggest_preview_messages else R.string.suggest_preview_releases)) }
-    items(suggestion.preview) { row -> PreviewRowItem(row, uiState.isTelegram) }
+        SectionLabel(stringResource(if (uiState.isTelegram) R.string.suggest_preview_messages else R.string.suggest_preview_releases))
+        suggestion.preview.forEach { row -> PreviewRowItem(row, uiState.isTelegram) }
 
-    if (uiState.canRetry) {
-        item {
+        if (uiState.canRetry) {
             OutlinedTextField(
                 value = uiState.feedback,
                 onValueChange = onFeedbackChange,
@@ -305,8 +284,6 @@ private fun LazyListScope.resultItems(
                     .padding(top = 8.dp),
             )
         }
-    }
-    item {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,

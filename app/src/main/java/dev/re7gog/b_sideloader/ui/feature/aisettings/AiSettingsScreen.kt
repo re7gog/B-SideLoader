@@ -2,10 +2,8 @@ package dev.re7gog.b_sideloader.ui.feature.aisettings
 
 import android.text.format.Formatter
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,11 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,9 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,11 +51,13 @@ import dev.re7gog.b_sideloader.domain.model.AiMode
 import dev.re7gog.b_sideloader.domain.model.AiProvider
 import dev.re7gog.b_sideloader.domain.model.AiSettings
 import dev.re7gog.b_sideloader.domain.model.AiUnavailableReason
+import dev.re7gog.b_sideloader.ui.common.component.ExpandableOptionRow
 import dev.re7gog.b_sideloader.ui.common.component.LoadingState
 import dev.re7gog.b_sideloader.ui.common.component.PasteIconButton
 import dev.re7gog.b_sideloader.ui.common.component.SectionLabel
 import dev.re7gog.b_sideloader.ui.common.component.SettingsGroup
 import dev.re7gog.b_sideloader.ui.common.component.SnackbarMessages
+import kotlinx.collections.immutable.toImmutableList
 
 /** Which model the AI features use: none, Gemini Nano on the phone, or a cloud model with a key. */
 @Composable
@@ -123,54 +120,47 @@ fun AiSettingsScreen(
             LoadingState(Modifier.padding(padding))
             return@Scaffold
         }
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                Text(
-                    text = stringResource(R.string.ai_settings_intro),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-            item { SectionLabel(stringResource(R.string.ai_settings_model)) }
-            item {
-                SettingsGroup(Modifier.selectableGroup()) {
-                    AiMode.entries.forEach { mode ->
-                        ModeRow(mode = mode, selected = mode == uiState.mode, onSelect = { onModeChange(mode) })
-                    }
+            Text(
+                text = stringResource(R.string.ai_settings_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            SectionLabel(stringResource(R.string.ai_settings_model))
+            SettingsGroup(Modifier.selectableGroup()) {
+                AiMode.entries.forEach { mode ->
+                    ModeRow(mode = mode, selected = mode == uiState.mode, onSelect = { onModeChange(mode) })
                 }
             }
 
             when (uiState.mode) {
                 AiMode.Off -> Unit
 
-                AiMode.OnDevice -> item {
-                    SettingsGroup {
-                        OnDeviceStatusRow(
-                            availability = uiState.availability,
-                            downloadedBytes = uiState.downloadedBytes,
-                            onDownload = onDownloadModel,
-                        )
-                    }
+                AiMode.OnDevice -> SettingsGroup {
+                    OnDeviceStatusRow(
+                        availability = uiState.availability,
+                        downloadedBytes = uiState.downloadedBytes,
+                        onDownload = onDownloadModel,
+                    )
                 }
 
                 AiMode.ApiKey -> {
-                    item { SectionLabel(stringResource(R.string.ai_settings_provider)) }
-                    item {
-                        ProviderSettings(
-                            uiState = uiState,
-                            onProviderChange = onProviderChange,
-                            onApiKeyChange = onApiKeyChange,
-                            onModelChange = onModelChange,
-                            onBaseUrlChange = onBaseUrlChange,
-                        )
-                    }
+                    SectionLabel(stringResource(R.string.ai_settings_provider))
+                    ProviderSettings(
+                        uiState = uiState,
+                        onProviderChange = onProviderChange,
+                        onApiKeyChange = onApiKeyChange,
+                        onModelChange = onModelChange,
+                        onBaseUrlChange = onBaseUrlChange,
+                    )
                 }
             }
         }
@@ -279,26 +269,22 @@ private fun ProviderSettings(
 
 @Composable
 private fun ProviderRow(selected: AiProvider, onSelect: (AiProvider) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    ListItem(
-        supportingContent = { Text(stringResource(selected.labelRes)) },
-        trailingContent = {
-            Icon(painterResource(R.drawable.chevron_right_24px), contentDescription = null)
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                AiProvider.entries.forEach { provider ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(provider.labelRes)) },
-                        onClick = {
-                            expanded = false
-                            onSelect(provider)
-                        },
-                    )
-                }
+    val openAiLabel = stringResource(R.string.ai_provider_openai)
+    val anthropicLabel = stringResource(R.string.ai_provider_anthropic)
+    val geminiLabel = stringResource(R.string.ai_provider_gemini)
+    ExpandableOptionRow(
+        title = stringResource(R.string.ai_settings_provider),
+        selected = selected,
+        options = AI_PROVIDERS,
+        optionLabel = { provider ->
+            when (provider) {
+                AiProvider.OpenAi -> openAiLabel
+                AiProvider.Anthropic -> anthropicLabel
+                AiProvider.Gemini -> geminiLabel
             }
         },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { expanded = true },
-    ) { Text(stringResource(R.string.ai_settings_provider)) }
+        onSelect = onSelect,
+    )
 }
 
 @Composable
@@ -342,3 +328,5 @@ val AiProvider.labelRes: Int
         AiProvider.Anthropic -> R.string.ai_provider_anthropic
         AiProvider.Gemini -> R.string.ai_provider_gemini
     }
+
+private val AI_PROVIDERS = AiProvider.entries.toImmutableList()

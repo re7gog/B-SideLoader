@@ -13,9 +13,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -51,20 +54,56 @@ class TdlibClient @Inject constructor(
     private val _authErrors = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val authErrors: SharedFlow<String> = _authErrors.asSharedFlow()
 
-    private val client: Client by lazy { createClient() }
+    private val nativeInitialised = AtomicBoolean(false)
+    private val clientLock = Any()
+
+    @Volatile
+    private var activeClient: Client? = null
+    private val generation = AtomicInteger(0)
+
+    /**
+     * True until the first non-initialising auth state is observed in this process. If TDLib
+     * restores an unfinished login (e.g. `WaitCode`) from disk on startup, we wipe it once so the
+     * user is not stranded on "Enter the code" after restarting the app.
+     */
+    private val checkStartupAuth = AtomicBoolean(true)
 
     /** Forces creation of the native client. Called once at startup. */
     fun start() {
-        runCatchingCancellable { client }
+        runCatchingCancellable { ensureClient() }
             .onFailure { _startupError.value = "TDLib startup failed: ${it.javaClass.simpleName}: ${it.message}" }
             .getOrThrow()
     }
 
-    private fun createClient(): Client {
-        System.loadLibrary(NATIVE_LIBRARY)
-        if (!BuildConfig.DEBUG) silenceNativeLog()
+    /**
+     * Discards an in-progress login (code/password/email entry) without touching an already
+     * signed-in (`Ready`) session. Safe to call from `ViewModel.onCleared()`.
+     */
+    fun resetPendingAuth() {
+        val current = _authorizationState.value ?: return
+        if (!current.isPendingLogin()) return
+        val client = synchronized(clientLock) { activeClient } ?: return
+        checkStartupAuth.set(false)
+        _authorizationState.value = null
+        logger.i(TAG) { "Resetting unfinished Telegram login" }
+        client.send(TdApi.Destroy()) { result ->
+            if (result is TdApi.Error) {
+                logger.w(TAG) { "Destroy failed: ${result.message}" }
+            }
+        }
+    }
+
+    private fun ensureClient(): Client =
+        activeClient ?: synchronized(clientLock) { activeClient ?: createClientLocked() }
+
+    private fun createClientLocked(): Client {
+        if (nativeInitialised.compareAndSet(false, true)) {
+            System.loadLibrary(NATIVE_LIBRARY)
+            if (!BuildConfig.DEBUG) silenceNativeLog()
+        }
+        val gen = generation.incrementAndGet()
         return Client.create(
-            { update -> onUpdate(update) },
+            { update -> onUpdate(gen, update) },
             { error ->
                 _startupError.value = "TDLib update failed: ${error.javaClass.simpleName}: ${error.message}"
                 logger.e(TAG, error) { "TDLib update handler failed" }
@@ -73,7 +112,7 @@ class TdlibClient @Inject constructor(
                 _startupError.value = "TDLib handler failed: ${error.javaClass.simpleName}: ${error.message}"
                 logger.e(TAG, error) { "TDLib default handler failed" }
             },
-        )
+        ).also { activeClient = it }
     }
 
     /**
@@ -93,20 +132,10 @@ class TdlibClient @Inject constructor(
         }
     }
 
-    private fun onUpdate(update: TdApi.Object) {
+    private fun onUpdate(gen: Int, update: TdApi.Object) {
+        if (gen != generation.get()) return
         when (update) {
-            is TdApi.UpdateAuthorizationState -> {
-                _authorizationState.value = update.authorizationState
-                if (update.authorizationState is TdApi.AuthorizationStateWaitTdlibParameters) {
-                    // The only request TDLib accepts in this state; everything else is queued
-                    // by TDLib until it has been answered.
-                    client.send(parameters) { result ->
-                        if (result is TdApi.Error) {
-                            _startupError.value = "TDLib initialization failed (${result.code}): ${result.message}"
-                        }
-                    }
-                }
-            }
+            is TdApi.UpdateAuthorizationState -> handleAuthorizationState(gen, update.authorizationState)
 
             is TdApi.UpdateNewChat -> _chats.update { it + (update.chat.id to update.chat) }
 
@@ -115,6 +144,58 @@ class TdlibClient @Inject constructor(
             is TdApi.UpdateFile -> _fileUpdates.tryEmit(update.file)
 
             else -> Unit
+        }
+    }
+
+    private fun handleAuthorizationState(gen: Int, state: TdApi.AuthorizationState) {
+        when {
+            state is TdApi.AuthorizationStateWaitTdlibParameters -> {
+                _authorizationState.value = state
+                // The only request TDLib accepts in this state; everything else is queued
+                // by TDLib until it has been answered.
+                val client = synchronized(clientLock) { activeClient.takeIf { generation.get() == gen } } ?: return
+                client.send(parameters) { result ->
+                    if (result is TdApi.Error) {
+                        _startupError.value = "TDLib initialization failed (${result.code}): ${result.message}"
+                    }
+                }
+            }
+
+            state is TdApi.AuthorizationStateClosed -> {
+                _authorizationState.value = state
+                _chats.value = emptyMap()
+                synchronized(clientLock) {
+                    if (generation.get() == gen) activeClient = null
+                }
+                scope.launch {
+                    synchronized(clientLock) {
+                        if (activeClient == null && generation.get() == gen) {
+                            runCatchingCancellable { createClientLocked() }.onFailure {
+                                _startupError.value = "TDLib restart failed: ${it.javaClass.simpleName}: ${it.message}"
+                                logger.e(TAG, it) { "TDLib restart failed" }
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.isPendingLogin() && checkStartupAuth.compareAndSet(true, false) -> {
+                _authorizationState.value = null
+                logger.i(TAG) { "Resetting unfinished Telegram login from previous session" }
+                val client = synchronized(clientLock) { activeClient.takeIf { generation.get() == gen } } ?: return
+                client.send(TdApi.Destroy()) { result ->
+                    if (result is TdApi.Error) {
+                        logger.w(TAG) { "Destroy on startup failed: ${result.message}" }
+                    }
+                }
+            }
+
+            else -> {
+                if (state is TdApi.AuthorizationStateReady || state is TdApi.AuthorizationStateWaitPhoneNumber) {
+                    checkStartupAuth.set(false)
+                }
+                _authorizationState.value = state
+            }
         }
     }
 
@@ -143,7 +224,7 @@ class TdlibClient @Inject constructor(
 
     /** Sends a request and ignores the answer. For fire-and-forget calls like `SetTdlibParameters`. */
     fun fireAndForget(query: TdApi.Function<out TdApi.Object>) {
-        client.send(query) { result ->
+        ensureClient().send(query) { result ->
             if (result is TdApi.Error) {
                 logger.w(TAG) { "${query::class.java.simpleName} failed: ${result.message}" }
             }
@@ -157,7 +238,7 @@ class TdlibClient @Inject constructor(
      */
     suspend fun request(query: TdApi.Function<out TdApi.Object>): TdApi.Object {
         val result: TdApi.Object = suspendCancellableCoroutine { continuation ->
-            client.send(query) { answer ->
+            ensureClient().send(query) { answer ->
                 if (continuation.isActive) continuation.resume(answer)
             }
         }
@@ -182,7 +263,7 @@ class TdlibClient @Inject constructor(
      * exceptions — the user simply has to try again — so they travel as a separate stream.
      */
     fun sendAuthRequest(query: TdApi.Function<out TdApi.Object>) {
-        client.send(query) { result ->
+        ensureClient().send(query) { result ->
             if (result is TdApi.Error) {
                 logger.w(TAG) { "Auth step failed: ${result.message}" }
                 _authErrors.tryEmit(result.message)
@@ -196,4 +277,16 @@ class TdlibClient @Inject constructor(
         const val FILE_BUFFER = 100
         const val FATAL_LOG_LEVEL = 0
     }
+}
+
+internal fun TdApi.AuthorizationState.isPendingLogin(): Boolean = when (this) {
+    is TdApi.AuthorizationStateWaitCode,
+    is TdApi.AuthorizationStateWaitPassword,
+    is TdApi.AuthorizationStateWaitEmailAddress,
+    is TdApi.AuthorizationStateWaitEmailCode,
+    is TdApi.AuthorizationStateWaitRegistration,
+    is TdApi.AuthorizationStateWaitOtherDeviceConfirmation,
+    -> true
+
+    else -> false
 }

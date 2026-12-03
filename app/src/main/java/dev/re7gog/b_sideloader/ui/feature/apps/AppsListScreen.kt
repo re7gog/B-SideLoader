@@ -205,13 +205,21 @@ fun AppsListScreen(
                         verticalArrangement = Arrangement.spacedBy(CARD_SPACING),
                         horizontalArrangement = Arrangement.spacedBy(CARD_SPACING),
                     ) {
-                        item(key = HINT_KEY, span = { GridItemSpan(maxLineSpan) }) {
+                        item(
+                            key = HINT_KEY,
+                            span = { GridItemSpan(maxLineSpan) },
+                            contentType = HINT_KEY,
+                        ) {
                             LongPressHintCard(
                                 visible = uiState.showLongPressHint,
                                 onDismiss = onDismissLongPressHint,
                             )
                         }
-                        items(uiState.apps, key = { it.id }) { app ->
+                        items(
+                            items = uiState.apps,
+                            key = { it.id },
+                            contentType = { layout },
+                        ) { app ->
                             // Above the layout switch, so changing layouts does not reload it.
                             val icon = rememberInstalledAppIcon(app.packageName, enabled = app.isInstalled)
                             val onClick = {

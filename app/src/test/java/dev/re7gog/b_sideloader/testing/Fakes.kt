@@ -216,6 +216,11 @@ class FakeTelegramRepository(
 
     var failure: AppError? = null
     val discardedFileIds = mutableListOf<Int>()
+    val startedDownloadFileIds = mutableListOf<Int>()
+    val fileOperations = mutableListOf<String>()
+    var downloadedFilePath: (Int) -> String = { "/tmp/$it.apk" }
+    var resetPendingAuthCalls = 0
+        private set
 
     private val _authState = MutableStateFlow<TelegramAuthState>(TelegramAuthState.Ready)
     private val _authErrors = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -262,6 +267,19 @@ class FakeTelegramRepository(
         _authState.value = TelegramAuthState.LoggedOut
     }
 
+    override fun resetPendingAuth() {
+        resetPendingAuthCalls++
+        when (_authState.value) {
+            is TelegramAuthState.WaitingForCode,
+            TelegramAuthState.WaitingForPassword,
+            TelegramAuthState.WaitingForEmailAddress,
+            is TelegramAuthState.WaitingForEmailCode,
+            -> _authState.value = TelegramAuthState.WaitingForPhoneNumber
+
+            else -> Unit
+        }
+    }
+
     override suspend fun getAccount(): TelegramAccount? =
         if (_authState.value is TelegramAuthState.Ready) TelegramAccount("Tester", "tester") else null
 
@@ -289,14 +307,17 @@ class FakeTelegramRepository(
     }
 
     override fun downloadFile(fileId: Int): Flow<TelegramDownload> = flow {
+        startedDownloadFileIds += fileId
+        fileOperations += "download:$fileId"
         emit(TelegramDownload.Progress(0.5f))
-        emit(TelegramDownload.Completed("/tmp/$fileId.apk"))
+        emit(TelegramDownload.Completed(downloadedFilePath(fileId)))
     }
 
     override suspend fun downloadPhoto(fileId: Int): String? = null
 
     override suspend fun discardLocalCopy(fileId: Int) {
         discardedFileIds += fileId
+        fileOperations += "discard:$fileId"
     }
 }
 
